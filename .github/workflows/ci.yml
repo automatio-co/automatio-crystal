@@ -1,0 +1,52 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  spec:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, crystal: 1.10.1 }
+          - { os: ubuntu-latest, crystal: 1.15.1 }
+          - { os: ubuntu-latest, crystal: latest }
+          - { os: macos-latest, crystal: latest }
+          - { os: windows-latest, crystal: latest }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - run: crystal spec
+      - run: crystal build --no-codegen examples/planets.cr
+      - if: matrix.crystal == 'latest' && matrix.os == 'ubuntu-latest'
+        run: crystal tool format --check
+      - name: Install it as a shard in a new program
+        shell: bash
+        run: |
+          mkdir ../new && cd ../new
+          printf 'name: new\nversion: 0.1.0\ndependencies:\n  automatio:\n    path: %s\n' "${GITHUB_WORKSPACE//\\//}" > shard.yml
+          shards install
+          printf 'require "automatio"\nbegin\n  Automatio::Client.new("wrong-key-for-a-test").ask("?")\nrescue error : Automatio::RefusedError\n  puts error.message\n  exit 1 unless error.status == 401\nend\n' > a.cr
+          crystal run a.cr
+  docs:
+    if: github.ref == 'refs/heads/main'
+    needs: spec
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crystal-lang/install-crystal@v1
+      - run: crystal docs --project-name=automatio --project-version=1.0.0
+      - name: Put the documentation on the branch gh-pages
+        run: |
+          cd docs && touch .nojekyll && git init -q -b gh-pages && git add -A
+          git -c user.name=Automatio -c user.email=support@automatio.ai commit -q -m "API documentation"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
