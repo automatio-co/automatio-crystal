@@ -40,13 +40,16 @@ jobs:
     needs: spec
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
     steps:
       - uses: actions/checkout@v4
       - uses: crystal-lang/install-crystal@v1
       - run: crystal docs --project-name=automatio --project-version=1.0.0
-      - name: Put the documentation on the branch gh-pages
-        run: |
-          cd docs && touch .nojekyll && git init -q -b gh-pages && git add -A
-          git -c user.name=Automatio -c user.email=support@automatio.ai commit -q -m "API documentation"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
